@@ -493,6 +493,12 @@ function EditorPageInner() {
           if (!(variants.length > 0 && meta?.mockupWidth && product.layers?.length > 0)) {
             return;
           }
+          // Host opt-out (?variant_previews=0): compositing one preview per colour
+          // downloads every colour's full-size mockup and can take close to a
+          // minute. Hosts that only need the single design preview skip it.
+          if (params.get('variant_previews') === '0') {
+            return;
+          }
 
           try {
             console.log('[Save] Calling generate-variant-previews API...', {

@@ -95,9 +95,17 @@ export function convertErpProduct(product: ErpProduct): ProductTemplate | null {
   const paX = Math.round((DEFAULT_MOCKUP_WIDTH - paWidth) / 2);
   const paY = Math.round((DEFAULT_MOCKUP_HEIGHT - paHeight) / 2);
 
-  const views: ProductView[] = imageList.map((img, index) => ({
+  // No print template configured yet: design on the product's front image only.
+  // The other gallery images (model shots, details) are not print surfaces, so
+  // they stay out of the views; they are still passed along in productImages.
+  const frontImage =
+    imageList.find((img) => product.mainPic && img.picSrc === product.mainPic) ??
+    imageList.find((img) => img.isMain === 1) ??
+    imageList[0];
+
+  const views: ProductView[] = [frontImage].map((img) => ({
     id: `erp-${product.id}-img-${img.id}`,
-    label: img.isMain ? 'Main' : `Image ${index + 1}`,
+    label: 'Front',
     mockupImageUrl: resolveErpImageUrl(img.picSrc),
     mockupWidth: DEFAULT_MOCKUP_WIDTH,
     mockupHeight: DEFAULT_MOCKUP_HEIGHT,

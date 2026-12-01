@@ -42,6 +42,51 @@
       `/settings/suppliers`，按供应商填显示名，留空回到 ERP 原名（报价上的 name，缺省 vendor）。
       非管理员访问设置页回到选品页；写入另有 RLS 兜底。
 
+- [x] **鑫飞扬产品的规格补充**（2026-11-30）：ERP 里鑫飞扬（主供应商 `2074886351039840257`）的产品缺可印区域尺寸、
+      印位明细、直喷工艺、包装尺寸、季节，从鑫飞扬的 FP ERP Open API 补，存平台表 `cn_supplier_product_specs`
+      （migration 040，已在生产库执行）。`node scripts/sync-fp-product-specs.mjs`（`--dry` 只看对照）按
+      ERP styleCode = FP productNo 对款，可重复执行；根目录 `.env` 需要 `FP_API_URL / FP_XINFEIYANG_APP_KEY /
+      FP_XINFEIYANG_SECRET_KEY`（只有脚本用，cn-portal 服务不需要）。详情页新增「规格参数」和「产品描述」
+      （ERP 的 description 拆成纯文本块渲染，不直接插 HTML）。价格和库存不同步。
+      32 个产品里 26 个对上；FP 没有的款：DG013、DG110、DG506、DG203、DG210、DG103。
+- [x] **详情页改版**（2026-11-30）：标题下方是颜色色块（ERP 的 SKU 图 / 色值，点选切主图）；报价只留一处
+      （右侧「价格明细」，原来的单个起价和页面下方的大表去掉）；下半部分按字段分 tab（产品描述 / 规格参数 /
+      尺码 / 印制指南 / 洗护 / 常见问题，空的不出）。
+- [x] **产品内容分字段**（2026-11-30）：ERP 的 description 是一整段 HTML，按小标题拆成独立字段存
+      `cn_product_content`（migration 041，已在生产库执行；字段是纯文本块，不存 HTML）。
+      `node scripts/sync-product-content.mjs`（`--dry` 只统计）从 ERP 重新拆分写入，`edited = true` 的行不覆盖；
+      没有行的产品详情页现拆 ERP 描述。还没有后台编辑界面，要改内容目前只能改库并把 edited 置 true。
+- [x] **产品页内批量下单**（2026-11-30）：详情页右侧「批量下单」—— 选颜色 → 填该颜色各尺码数量（换颜色保留已填的，
+      可多色）→ 加入批量单（复用 `addToCart`，按白板价）。只在白板可下单且排得成「颜色 × 尺码」时出现
+      （`lib/orders/quantity-matrix.ts`）。原来的「下单」页（上传设计 / 填地址）不变。之后接在线支付时从这里走。
+- [x] **重新开放「开始设计」**（2026-11-30）：产品页入口整理成三个 —— 批量下单（页内面板）、设计（`/products/[id]/design`，
+      与 Creator Portal 同一个 Design Engine、同一流程：保存 → 建产品草稿 → `/my-products/[id]/sync`）、线下手工单
+      （原「下单」，`/products/[id]/order`）。「仅同步白板」入口去掉（/sync 路由仍在）。
+      没配印刷模板（printTemplate）的产品，设计器现在只用一张产品正图做画布（Design Engine
+      `erpProductConverter` 的兜底，之前是每张产品图一个面，Creator Portal 同样受影响），可印区域是默认的居中 60%。
+      编辑器取产品数据的缓存改为挂在 globalThis、首次读取后 30 秒内可重复读（iframe 连着加载两次时第二次拿不到数据）。
+      **上线需要**：部署 design-engine 和 cn-portal；cn-portal 服务配 R2_*（保存设计时上传预览图用）。
+      本地只验证到编辑器正常打开，没有点保存（会在生产库建草稿）。
+- [x] **设计后直接填数量加入批量单**（2026-11-30）：设计器保存 → 建产品草稿 → `/my-products/[id]/bulk`（选颜色、
+      填各尺码数量，`addDesignedProductToCart`）→ 批量单 → 提交成采购单 → Admin「CN Orders」。不再先进售价与同步页
+      （`/my-products/[id]/sync` 路由仍在，设计页加 `?intent=sync` 可走回去）。`cn_cart_items.product_instance_id`
+      （migration 042，已在生产库执行）记录该行来自哪个设计器产品，同产品同 SKU 再加时累加；设计图 / 预览图放在
+      该行的 design_files（faces = 1，按「空白件价 + 单面印花价」计），所以批量单、采购单详情、Admin 都按带设计的行
+      原样展示，采购单条目里带 `product_instance_id`。「我的产品」列表加了「加入批量单」入口。
+      本地用 admin 账号实测到「已加入批量单」；没有点提交（购物车里还有别的测试行）。
+- [x] **各颜色效果图改成按需、快速生成**（2026-11-30）：设计器保存时逐色合成效果图要回 ERP 下载每个颜色的原图
+      （DG505 7 色实测 49 秒），cn-portal 的保存不再做（嵌入地址带 `variant_previews=0`，Design Engine 认这个参数；
+      Creator Portal 不传，行为不变）。改为：① 填数量页把图案按保存的位置直接叠在所选颜色的产品图上
+      （`DesignedPreview`，切颜色即时变）；② 加入批量单时只给下单的颜色在服务端合成一张存 R2
+      （`design-preview.server.ts`，底图用 R2 里缓存的 900px 缩略图，已合成过的按 key 复用，实测命中缓存 0.2–0.4 秒），
+      写进该行 design_files 的 preview_url，批量单 / 采购单详情 / Admin CN Orders 各颜色的效果图都显示。
+      两处用同一份摆放计算（`design-placement.ts`）。产品上已有 `variant_preview_urls` 时直接用。
+      注意：`product_configurations.layers` 里的图片是 data: URL（一张图约 0.5MB），读取时按顺序换成 `design_artwork_urls`，不下发到浏览器。
+- [ ] **鑫飞扬颜色对照表**：两边颜色叫法不同（ERP grey / Apricot / rose red / DKGrey，FP Charcoal 或 Sport Grey /
+      Natural / Azalea 或 Coral Silk …），同一个 ERP 颜色在不同款对应的 FP 颜色还不一样。同步脚本只收名字能对上的
+      颜色（88 个），其余要逐款人工对照后再补；推单给 FP 时的 SKU 映射也依赖这张表。
+- [ ] **DG505 印位不一致**：ERP 标了 front / back / left / right，FP 只有正面、背面两个印位，需和鑫飞扬确认袖子能不能印。
+
 ## 做法 1 分步计划（2026-10-11 决定：复用 Creator Portal 的店铺 / 产品 / 订单链路）
 
 产品页两个入口：「同步店铺」→ 开始设计（Creator Portal 同款流程）/ 仅同步白板；「下单」→ 上传设计 / 白板 bulk order。

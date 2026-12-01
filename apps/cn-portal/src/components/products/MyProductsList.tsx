@@ -54,6 +54,9 @@ export default function MyProductsList({ products, highlightId }: { products: My
                   {t('myProducts.syncNow')}
                 </Link>
               )}
+              <Link href={`/my-products/${product.id}/bulk`} className="text-sm font-semibold text-gray-900 underline underline-offset-2 whitespace-nowrap">
+                {t('myProducts.addToBulk')}
+              </Link>
               <Link href={`/my-products/${product.id}/order`} className="text-sm text-gray-700 underline underline-offset-2 whitespace-nowrap">
                 {t('myProducts.orderNow')}
               </Link>

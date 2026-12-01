@@ -52,6 +52,14 @@ export interface ErpProductOption {
   dimensionName?: string | null;
   isSize?: boolean | null;
   isColor?: boolean | null;
+  /** 该维度的取值；颜色维度的值带色值 hex（部分为空） */
+  values?: ErpProductOptionValue[] | null;
+}
+
+export interface ErpProductOptionValue {
+  code?: string | null;
+  name: string;
+  hex?: string | null;
 }
 
 export interface ErpSupplierColorTier {

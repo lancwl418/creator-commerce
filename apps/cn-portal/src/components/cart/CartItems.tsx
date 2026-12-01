@@ -37,7 +37,12 @@ export default function CartItems({ items }: { items: PricedCartItem[] }) {
             </div>
           )}
           {section.groups.map((rows) => {
-            const designs = rows[0].design_files ?? [];
+            // 同一个设计的各颜色效果图不同：把这一组里出现过的效果图都列出来。
+            const seenDesigns = new Set<string>();
+            const designs = rows.flatMap((row) => row.design_files ?? []).filter((file) => {
+              const key = `${file.design_url}|${file.preview_url ?? ''}`;
+              return !seenDesigns.has(key) && seenDesigns.add(key);
+            });
             return (
               <div key={groupKey(rows[0])} className="border-b border-border last:border-0">
             <div className="px-5 py-3 bg-surface-secondary">
@@ -50,7 +55,7 @@ export default function CartItems({ items }: { items: PricedCartItem[] }) {
               {designs.length > 0 && (
                 <div className="mt-2 flex flex-wrap gap-2">
                   {designs.map((file) => (
-                    <a key={file.design_url} href={file.design_url} target="_blank" rel="noopener noreferrer" className="text-center">
+                    <a key={`${file.design_url}|${file.preview_url ?? ''}`} href={file.design_url} target="_blank" rel="noopener noreferrer" className="text-center">
                       {file.preview_url ? (
                         // eslint-disable-next-line @next/next/no-img-element
                         <img src={file.preview_url} alt="" className="h-12 w-12 rounded-md border border-border bg-white object-contain p-0.5" />

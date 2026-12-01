@@ -13,6 +13,8 @@ export interface CnOrderItem {
   /** 批量单里带设计的条目：该行的设计文件和面数 */
   design_files?: { face: string; design_url: string; preview_url: string | null }[] | null;
   faces?: number;
+  /** 设计器产品的条目：对应的产品记录 id（sellable_product_instances.id） */
+  product_instance_id?: string | null;
   /** 下单时产品默认供应商的显示名快照 */
   supplier_name?: string | null;
 }

@@ -16,6 +16,8 @@ export function buildEmbeddedEditorUrl(templates: string, cacheKey: string, orig
     products_cache_key: cacheKey,
     products_cache_url: `${origin}/api/erp/products-cache`,
     parent_origin: origin,
+    // 保存时不逐个颜色合成效果图（要下载每个颜色的原图，接近一分钟）；下单只用设计图和一张预览图。
+    variant_previews: '0',
   }).toString();
   return url.toString();
 }

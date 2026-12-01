@@ -49,5 +49,6 @@ export function cartToOrderItems(items: PricedCartItem[]): BulkOrderItem[] {
       quantity: item.quantity, unit_cost: item.unit_cost,
       supplier_name: item.supplier_name,
       ...(item.faces > 0 && item.design_files ? { design_files: item.design_files, faces: item.faces } : {}),
+      ...(item.product_instance_id ? { product_instance_id: item.product_instance_id } : {}),
     }));
 }
