@@ -12,7 +12,7 @@ import DesignEditorFrame from '@/components/products/design/DesignEditorFrame';
 
 export const dynamic = 'force-dynamic';
 
-/** 「开始设计」：把 ERP 产品交给 Design Engine，保存后建产品草稿并进入同步页。 */
+/** 「开始设计」：把 ERP 产品交给 Design Engine，保存后建产品草稿，默认进入填数量加入批量单。 */
 export default async function DesignPage({ params, searchParams }: SyncPageProps & { searchParams: Promise<{ intent?: string }> }) {
   const [{ id }, { intent }] = await Promise.all([params, searchParams]);
   const seller = await requireSeller();
@@ -30,7 +30,7 @@ export default async function DesignPage({ params, searchParams }: SyncPageProps
         editorUrl={editorUrl}
         engineOrigin={new URL(getDesignEngineUrl()).origin}
         backHref={`/products/${id}`}
-        intent={intent === 'order' ? 'order' : 'sync'}
+        intent={intent === 'order' || intent === 'sync' ? intent : 'bulk'}
       />
     </div>
   );

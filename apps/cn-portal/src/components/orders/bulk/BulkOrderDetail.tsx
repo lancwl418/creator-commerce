@@ -17,7 +17,9 @@ export function bulkStatusLabel(status: BulkOrderRow['status']): string {
 function designGroups(order: BulkOrderRow): BulkOrderRow['design_files'] {
   const all = [...order.design_files, ...order.items.flatMap((item) => item.design_files ?? [])];
   const seen = new Set<string>();
-  return all.filter((file) => !seen.has(file.design_url) && seen.add(file.design_url));
+  // 同一个设计在不同颜色上的效果图不同，按「设计文件 + 效果图」去重，各颜色的效果图都留着。
+  const key = (file: (typeof all)[number]) => `${file.design_url}|${file.preview_url ?? ''}`;
+  return all.filter((file) => !seen.has(key(file)) && seen.add(key(file)));
 }
 
 export default function BulkOrderDetail({ order }: { order: BulkOrderRow }) {
@@ -77,7 +79,7 @@ export default function BulkOrderDetail({ order }: { order: BulkOrderRow }) {
           <h3 className="text-sm font-semibold text-gray-800 mb-3">{t('order.section.design')}</h3>
           <div className="flex flex-wrap gap-4">
             {designs.map((file) => (
-              <div key={file.design_url} className="text-center">
+              <div key={`${file.design_url}|${file.preview_url ?? ''}`} className="text-center">
                 {file.preview_url ? (
                   // eslint-disable-next-line @next/next/no-img-element
                   <img src={file.preview_url} alt="" className="h-24 w-24 rounded-lg border border-border bg-surface-secondary object-contain p-1" />

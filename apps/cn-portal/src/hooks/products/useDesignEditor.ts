@@ -11,11 +11,11 @@ interface DesignEditorSession {
   creatorId: string;
   editorUrl: string;
   engineOrigin: string;
-  /** 保存后去同步店铺还是直接下单 */
-  intent: 'sync' | 'order';
+  /** 保存后去哪：bulk = 填数量加入批量单（默认流程），sync = 售价与同步，order = 线下手工单 */
+  intent: 'bulk' | 'sync' | 'order';
 }
 
-/** 监听编辑器的保存消息 → 建产品草稿 → 进入该产品的同步页。 */
+/** 监听编辑器的保存消息 → 建产品草稿 → 进入该产品的下一步（默认填数量加入批量单）。 */
 export function useDesignEditor({ creatorId, editorUrl, engineOrigin, intent }: DesignEditorSession) {
   const router = useRouter();
   const iframeRef = useRef<HTMLIFrameElement>(null);
@@ -34,7 +34,7 @@ export function useDesignEditor({ creatorId, editorUrl, engineOrigin, intent }: 
       setError('');
       try {
         const created = await createDesignedProducts(creatorId, parseDesignPayload(event.data.payload));
-        if (active) router.push(`/my-products/${created[0].id}/${intent === 'order' ? 'order' : 'sync'}`);
+        if (active) router.push(`/my-products/${created[0].id}/${intent}`);
       } catch (err) {
         if (active) {
           setError(err instanceof Error ? err.message : t('design.error.save'));

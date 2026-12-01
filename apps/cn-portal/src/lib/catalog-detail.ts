@@ -2,7 +2,8 @@ import type { ErpProduct } from '@creator-commerce/shared/erp/types';
 import { resolveOptionDimensions } from '@creator-commerce/shared/erp/options';
 import { type TierPriceRow, resolveTierPriceTables } from '@creator-commerce/shared/erp/pricing';
 import type {
-  CatalogItem, PlatformData, PriceTableColumn, PriceTableView, ProductAttribute, ProductDetailView,
+  CatalogItem, PlatformData, PriceTableColumn, PriceTableView, ProductAttribute, ProductColorOption,
+  ProductDetailView,
 } from './types/catalog';
 import { CN_PRICE_TIER, getListableSkus } from './catalog';
 
@@ -60,17 +61,34 @@ export function buildProductDetailView(
   ]);
 
   // 属性表（英文原文，文档 5.3）：每个变体维度一行，值取可上架 SKU 并去重。
+  // 颜色维度单独做成顶部的颜色选项（带色块 / 该色的图），不进属性表；
+  // 尺码在批量下单的数量框和规格参数里已经有，也不进属性表。
   const attrs: ProductAttribute[] = [];
-  for (const dimension of resolveOptionDimensions(product)) {
-    const value = distinct(skus.map((s) => s[dimension.key])).join(', ');
-    if (value) attrs.push({ label: dimension.name, value });
-  }
+  const colors: ProductColorOption[] = [];
+  resolveOptionDimensions(product).forEach((dimension, index) => {
+    const values = distinct(skus.map((s) => s[dimension.key]));
+    if (dimension.isColor) {
+      const hexByName = new Map(
+        (product.options?.[index]?.values ?? []).map((v) => [v.name.trim().toLowerCase(), v.hex?.trim() || null])
+      );
+      for (const name of values) {
+        colors.push({
+          name,
+          hex: hexByName.get(name.trim().toLowerCase()) ?? null,
+          imagePath: skus.find((s) => s[dimension.key] === name && s.skuImage)?.skuImage ?? null,
+        });
+      }
+    } else if (!dimension.isSize && values.length) {
+      attrs.push({ label: dimension.name, value: values.join(', ') });
+    }
+  });
   if (product.weight != null)
     attrs.push({ label: 'Weight', value: String(product.weight) });
 
   return {
     item,
     images,
+    colors,
     attributes: attrs,
     priceTables: resolveTierPriceTables(product, CN_PRICE_TIER, skus).map(buildPriceTableView),
     productionTime: product.productionTime ?? null,

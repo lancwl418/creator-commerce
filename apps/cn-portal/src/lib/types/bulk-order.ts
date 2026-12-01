@@ -15,6 +15,8 @@ export interface BulkOrderItem {
   /** 带设计的条目：该行的设计文件和面数（多产品采购单里按条目区分） */
   design_files?: DesignFile[] | null;
   faces?: number;
+  /** 设计器产品的条目：对应的产品记录 id（sellable_product_instances.id） */
+  product_instance_id?: string | null;
   /** 下单时产品默认供应商的显示名快照（不同供应商分开展示 / 分单用） */
   supplier_name?: string | null;
 }
@@ -93,6 +95,8 @@ export interface CartItemRow {
   design_files: DesignFile[] | null;
   /** 设计的面数；白板行为 0 */
   faces: number;
+  /** 来自设计器产品（sellable_product_instances.id）的行；其他行为 null */
+  product_instance_id: string | null;
 }
 
 /** 购物车里一条带当前单价的行；unit_cost 为 null 表示该 SKU 现在没有可用报价或已下架 */

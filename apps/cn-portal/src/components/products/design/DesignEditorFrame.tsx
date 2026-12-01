@@ -9,7 +9,7 @@ interface DesignEditorFrameProps {
   editorUrl: string;
   engineOrigin: string;
   backHref: string;
-  intent: 'sync' | 'order';
+  intent: 'bulk' | 'sync' | 'order';
 }
 
 export default function DesignEditorFrame({ creatorId, editorUrl, engineOrigin, backHref, intent }: DesignEditorFrameProps) {
@@ -18,7 +18,7 @@ export default function DesignEditorFrame({ creatorId, editorUrl, engineOrigin, 
     <div className="space-y-3">
       <div className="flex items-center justify-between gap-4">
         <Link href={backHref} className="text-sm text-gray-500 hover:text-gray-800 transition-colors">← {t('design.back')}</Link>
-        <p className="text-xs text-gray-400">{t(intent === 'order' ? 'design.hintOrder' : 'design.hint')}</p>
+        <p className="text-xs text-gray-400">{t(intent === 'order' ? 'design.hintOrder' : intent === 'sync' ? 'design.hint' : 'design.hintBulk')}</p>
       </div>
       {error && <p role="alert" className="rounded-xl bg-red-50 border border-red-200 px-4 py-2.5 text-sm text-red-600">{error}</p>}
       {busy && (

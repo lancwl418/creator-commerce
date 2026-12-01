@@ -98,9 +98,20 @@ export interface PriceTableView {
   rows: PriceTableRow[];
 }
 
+/** 详情页顶部的颜色选项：色块用该颜色的 SKU 图，没有图时用色值 */
+export interface ProductColorOption {
+  name: string;
+  hex: string | null;
+  /** ERP 原始图片路径 */
+  imagePath: string | null;
+}
+
 export interface ProductDetailView {
   item: CatalogItem;
   images: string[];
+  /** 颜色选项（按 SKU 顺序去重）；产品没有颜色维度时为空 */
+  colors: ProductColorOption[];
+  /** 其他属性（颜色、尺码另有展示，不在此列） */
   attributes: ProductAttribute[];
   priceTables: PriceTableView[];
   productionTime: string | number | null;

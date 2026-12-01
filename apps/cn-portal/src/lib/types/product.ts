@@ -77,6 +77,14 @@ export interface MyProductDetailRow {
   product_template_id: string | null;
   preview_urls: string[] | null;
   design_artwork_urls: string[] | null;
+  /** 保存时已合成的各颜色效果图（颜色名 → 地址）；cn-portal 的保存不生成，按需合成 */
+  variant_preview_urls: Record<string, string> | null;
+}
+
+/** 设计器产品的图层配置（product_configurations），用于生成各颜色效果图 */
+export interface MyProductDesignRow {
+  layers: import('../products/design-placement').DesignLayerInput[] | null;
+  design_metadata: { mockupWidth?: number | null; mockupHeight?: number | null } | null;
 }
 
 export interface MyProductsPageProps {

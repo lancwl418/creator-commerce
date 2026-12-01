@@ -25,17 +25,45 @@ const options = [
 ];
 
 describe('详情页属性表', () => {
-  it('每个变体维度一行，值取全部 SKU 并去重（不再过滤隐藏/无货）', () => {
-    const view = buildProductDetailView(product({ options }), item, data);
-    expect(view.attributes).toEqual([
-      { label: 'Color', value: 'Black, Pink' },
-      { label: 'Size', value: 'M, L, XL' },
-    ]);
+  it('颜色和尺码不进属性表，其他维度每个一行、值去重', () => {
+    const material = { dimensionCode: 'material', dimensionName: 'Material', isColor: false, isSize: false };
+    const view = buildProductDetailView(product({
+      options: [...options, material],
+      prodSkuList: [
+        { id: '1', sku: 'a', price: null, option1: 'Black', option2: 'M', option3: 'Cotton', inQty: 0, skuImage: null },
+        { id: '2', sku: 'b', price: null, option1: 'Pink', option2: 'L', option3: 'Cotton', inQty: 0, skuImage: null },
+      ],
+    }), item, data);
+    expect(view.attributes).toEqual([{ label: 'Material', value: 'Cotton' }]);
+    expect(view.colors.map((c) => c.name)).toEqual(['Black', 'Pink']);
   });
 
   it('主档 option 名称为空或顺序相反时，仍按 options[] 标注', () => {
     const view = buildProductDetailView(product({ options, option1: 'Size', option2: 'Color' }), item, data);
-    expect(view.attributes.map((a) => a.label)).toEqual(['Color', 'Size']);
+    expect(view.attributes).toEqual([]);
+    expect(view.colors.map((c) => c.name)).toEqual(['Black', 'Pink']);
+  });
+
+  it('颜色选项按 SKU 顺序去重，带 ERP 色值和该色第一张 SKU 图', () => {
+    const view = buildProductDetailView(product({
+      options: [
+        { ...options[0], values: [{ name: 'black', hex: '#000000' }, { name: 'Pink', hex: '' }] },
+        options[1],
+      ],
+      prodSkuList: [
+        { id: '1', sku: 'a', price: null, option1: 'Black', option2: 'M', option3: null, inQty: 0, skuImage: null },
+        { id: '2', sku: 'b', price: null, option1: 'Black', option2: 'L', option3: null, inQty: 0, skuImage: 'black.png' },
+        { id: '3', sku: 'c', price: null, option1: 'Pink', option2: 'M', option3: null, inQty: 0, skuImage: null },
+      ],
+    }), item, data);
+    expect(view.colors).toEqual([
+      { name: 'Black', hex: '#000000', imagePath: 'black.png' },
+      { name: 'Pink', hex: null, imagePath: null },
+    ]);
+  });
+
+  it('没有颜色维度的产品没有颜色选项', () => {
+    expect(buildProductDetailView(product({ option3: 'Material' }), item, data).colors).toEqual([]);
   });
 
   it('没有值的维度不显示', () => {

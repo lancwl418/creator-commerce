@@ -28,7 +28,9 @@ function formatDate(value: string, locale: Locale): string {
 function designGroups(order: CnOrderRow): CnOrderRow['design_files'] {
   const all = [...order.design_files, ...order.items.flatMap((item) => item.design_files ?? [])];
   const seen = new Set<string>();
-  return all.filter((file) => !seen.has(file.design_url) && seen.add(file.design_url));
+  // 同一个设计在不同颜色上的效果图不同，按「设计文件 + 效果图」去重，各颜色的效果图都留着。
+  const key = (file: (typeof all)[number]) => `${file.design_url}|${file.preview_url ?? ''}`;
+  return all.filter((file) => !seen.has(key(file)) && seen.add(key(file)));
 }
 
 /**
@@ -154,7 +156,7 @@ export async function CnOrderCard({
       {designGroups(order).length > 0 && (
         <div className="mt-3 flex flex-wrap gap-3">
           {designGroups(order).map((file) => (
-            <div key={file.design_url} className="text-center">
+            <div key={`${file.design_url}|${file.preview_url ?? ''}`} className="text-center">
               {file.preview_url ? (
                 // eslint-disable-next-line @next/next/no-img-element
                 <img src={file.preview_url} alt="" className="h-20 w-20 rounded-lg border border-border-light object-contain p-1" />

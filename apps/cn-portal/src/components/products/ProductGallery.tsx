@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { erpImage } from '@/lib/image';
 import { t } from '@/lib/i18n';
+import { useProductColor } from './ProductColorContext';
 
 function Icon({ d, className }: { d: string; className: string }) {
   return (
@@ -26,8 +27,13 @@ interface ProductGalleryProps {
   name: string;
 }
 
-export default function ProductGallery({ images, name }: ProductGalleryProps) {
+export default function ProductGallery({ images: galleryImages, name }: ProductGalleryProps) {
   const [lightboxIndex, setLightboxIndex] = useState<number | null>(null);
+  const { activeImage, showImage } = useProductColor();
+  // 选了颜色就显示该颜色的图；点下面的小图切换主图，点主图放大。
+  const main = activeImage ?? galleryImages[0] ?? null;
+  // 颜色图可能不在图集里：放大浏览时把它排在最前面。
+  const images = main && !galleryImages.includes(main) ? [main, ...galleryImages] : galleryImages;
 
   const close = useCallback(() => setLightboxIndex(null), []);
   const step = useCallback(
@@ -59,14 +65,15 @@ export default function ProductGallery({ images, name }: ProductGalleryProps) {
     <div>
       <button
         type="button"
-        onClick={() => images[0] && setLightboxIndex(0)}
+        onClick={() => main && setLightboxIndex(images.indexOf(main))}
         aria-label={t('gallery.zoom')}
         className="w-full aspect-square bg-white rounded-2xl border border-border flex items-center justify-center overflow-hidden cursor-zoom-in"
       >
-        {images[0] ? (
+        {main ? (
           // eslint-disable-next-line @next/next/no-img-element -- 走 R2 缓存的缩略图，不用 Next 优化器
           <img
-            src={erpImage(images[0], 900)!}
+            key={main}
+            src={erpImage(main, 900)!}
             alt={name}
             width={800}
             height={800}
@@ -76,15 +83,14 @@ export default function ProductGallery({ images, name }: ProductGalleryProps) {
           <span className="text-gray-300">{t('image.empty')}</span>
         )}
       </button>
-      {images.length > 1 && (
+      {galleryImages.length > 1 && (
         <div className="flex gap-2 mt-3 flex-wrap">
-          {images.slice(0, 6).map((src, idx) => (
+          {galleryImages.slice(0, 6).map((src) => (
             <button
               key={src}
               type="button"
-              onClick={() => setLightboxIndex(idx)}
-              aria-label={t('gallery.zoom')}
-              className="cursor-zoom-in"
+              onClick={() => showImage(src)}
+              aria-pressed={src === main}
             >
               {/* eslint-disable-next-line @next/next/no-img-element -- 走 R2 缓存的缩略图，不用 Next 优化器 */}
               <img
@@ -93,7 +99,9 @@ export default function ProductGallery({ images, name }: ProductGalleryProps) {
                 width={64}
                 height={64}
                 loading="lazy"
-                className="w-16 h-16 object-contain rounded-lg border border-border bg-white p-1"
+                className={`w-16 h-16 object-contain rounded-lg border bg-white p-1 ${
+                  src === main ? 'border-gray-900' : 'border-border hover:border-gray-400'
+                }`}
               />
             </button>
           ))}
