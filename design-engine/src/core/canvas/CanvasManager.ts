@@ -359,6 +359,28 @@ export class CanvasManager {
     }
   }
 
+  /**
+   * Export the product image plus the design layers only — no print-area
+   * outline or grid. Used by the promo editor for downloads and thumbnails.
+   * The longest side of the result is `maxSize` pixels.
+   */
+  exportComposite(maxSize = 2000, format: 'png' | 'jpeg' = 'png'): string {
+    if (!this.canvas || !this.currentView) return '';
+    const background = this.backgroundImage;
+    try {
+      const longest = Math.max(this.canvas.getWidth(), this.canvas.getHeight()) || 1;
+      return this.canvas.toDataURL({
+        format,
+        quality: 0.9,
+        multiplier: maxSize / longest,
+        filter: (obj) => obj === background || Boolean((obj as fabric.FabricObject & { data?: { layerId?: string } }).data?.layerId),
+      });
+    } catch {
+      // Canvas tainted by a cross-origin image
+      return '';
+    }
+  }
+
   private findObjectByLayerId(layerId: string): fabric.FabricObject | undefined {
     return this.canvas?.getObjects().find((o) => o.data?.layerId === layerId);
   }

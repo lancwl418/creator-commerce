@@ -64,3 +64,32 @@ export async function uploadVariantPreview(
   );
   return { url: `${publicBase!.replace(/\/$/, '')}/${key}`, key };
 }
+
+/** True when all R2 env vars are present. */
+export function r2Configured(): boolean {
+  return Boolean(accountId && accessKeyId && secretAccessKey && bucket && publicBase);
+}
+
+/**
+ * Upload an object under the given key prefix (used by the promo editor for
+ * base images, artwork and version thumbnails).
+ */
+export async function uploadObject(
+  bytes: Uint8Array,
+  contentType: string,
+  prefix: string,
+  ext: string,
+): Promise<{ url: string; key: string }> {
+  const client = getClient();
+  const key = `${prefix.replace(/\/$/, '')}/${new Date().toISOString().slice(0, 10)}/${nanoid(16)}.${ext}`;
+  await client.send(
+    new PutObjectCommand({
+      Bucket: bucket!,
+      Key: key,
+      Body: bytes,
+      ContentType: contentType,
+      CacheControl: 'public, max-age=31536000, immutable',
+    }),
+  );
+  return { url: `${publicBase!.replace(/\/$/, '')}/${key}`, key };
+}
