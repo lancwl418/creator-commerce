@@ -60,6 +60,22 @@ export default function EditorCanvas() {
     return () => window.removeEventListener('ideamizer:capture-mockup', handler);
   }, [getManager]);
 
+  // Listen for composite capture requests (product image + layers, no guides).
+  // Only the promo editor sends this event.
+  useEffect(() => {
+    const handler = (e: Event) => {
+      const { maxSize, format, callback } = (e as CustomEvent<{
+        maxSize?: number;
+        format?: 'png' | 'jpeg';
+        callback: (dataUrl: string) => void;
+      }>).detail;
+      const manager = getManager();
+      callback(manager ? manager.exportComposite(maxSize, format) : '');
+    };
+    window.addEventListener('ideamizer:capture-composite', handler);
+    return () => window.removeEventListener('ideamizer:capture-composite', handler);
+  }, [getManager]);
+
   // Listen for layer reorder events
   useEffect(() => {
     const handler = (e: Event) => {

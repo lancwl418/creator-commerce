@@ -18,9 +18,11 @@ interface ToolbarProps {
   onExportJSON?: () => void;
   onExportPNG?: () => void;
   onSave?: () => void;
+  /** Hide the Save / Export groups (the promo editor has its own actions). */
+  hideFileActions?: boolean;
 }
 
-export default function Toolbar({ onExportJSON, onExportPNG, onSave }: ToolbarProps) {
+export default function Toolbar({ onExportJSON, onExportPNG, onSave, hideFileActions = false }: ToolbarProps) {
   const { undo, redo, canUndo, canRedo } = useHistory();
   const { zoom, setZoom, showPrintableArea, togglePrintableArea, showGrid, toggleGrid, snapToGrid, toggleSnapToGrid } = useEditorStore();
   const selectedLayerIds = useEditorStore((s) => s.selectedLayerIds);
@@ -228,6 +230,7 @@ export default function Toolbar({ onExportJSON, onExportPNG, onSave }: ToolbarPr
       <div className="flex-1" />
 
       {/* Export / Save */}
+      {!hideFileActions && (<>
       <ToolbarGroup label="Save">
         <ToolbarButton onClick={onSave} title="Save">
           <Save className="w-4 h-4" />
@@ -255,6 +258,7 @@ export default function Toolbar({ onExportJSON, onExportPNG, onSave }: ToolbarPr
           </div>
         </div>
       </ToolbarGroup>
+      </>)}
     </div>
   );
 }
