@@ -50,6 +50,27 @@ interface Props {
   parentOrigin: string | null;
 }
 
+/**
+ * Messages the host page may send in (only accepted from parentOrigin):
+ *   { type: 'PROMO_HOST_SET_TOKEN', token }  hand over a fresh sales token,
+ *                                           e.g. after PROMO_EDITOR_AUTH_EXPIRED
+ */
+interface HostSetTokenMessage {
+  type: 'PROMO_HOST_SET_TOKEN';
+  token: string;
+}
+
+/** The unverified `sub` claim of a JWT, for comparing two tokens client-side. */
+function tokenSubject(token: string): string | null {
+  try {
+    const payload = token.split('.')[1] ?? '';
+    const json = JSON.parse(atob(payload.replace(/-/g, '+').replace(/_/g, '/')));
+    return json?.sub == null ? null : String(json.sub);
+  } catch {
+    return null;
+  }
+}
+
 /** Post an event to the host page, only when it told us its origin. */
 function notifyHost(parentOrigin: string | null, message: Record<string, unknown>) {
   if (!parentOrigin || typeof window === 'undefined' || window.parent === window) return;
@@ -81,7 +102,40 @@ function fileSafe(name: string): string {
 }
 
 export default function PromoEditorApp({ token, productId, parentOrigin }: Props) {
-  const api = useMemo(() => createPromoApi(token), [token]);
+  // The token can be replaced by the host mid-session, so the API reads it
+  // through a ref and stays the same object (no reload of the canvas).
+  const tokenRef = useRef(token);
+  const authNotifiedRef = useRef(false);
+  const api = useMemo(
+    () =>
+      createPromoApi(
+        () => tokenRef.current,
+        (reason) => {
+          if (authNotifiedRef.current) return;
+          authNotifiedRef.current = true;
+          notifyHost(parentOrigin, { type: 'PROMO_EDITOR_AUTH_EXPIRED', reason });
+        },
+      ),
+    [parentOrigin],
+  );
+
+  useEffect(() => {
+    if (!parentOrigin) return;
+    const onMessage = (e: MessageEvent) => {
+      if (e.origin !== parentOrigin || e.source !== window.parent) return;
+      const msg = e.data as Partial<HostSetTokenMessage> | null;
+      if (msg?.type === 'PROMO_HOST_SET_TOKEN' && typeof msg.token === 'string' && msg.token) {
+        // Only a refresh for the same rep: a different person means the host
+        // should open a new iframe, not swap identities under open work.
+        // (The server still verifies the signature on every call.)
+        if (tokenSubject(msg.token) !== tokenSubject(tokenRef.current)) return;
+        tokenRef.current = msg.token;
+        authNotifiedRef.current = false;
+      }
+    };
+    window.addEventListener('message', onMessage);
+    return () => window.removeEventListener('message', onMessage);
+  }, [parentOrigin]);
 
   const [session, setSession] = useState<PromoSessionInfo | null>(null);
   const [mode, setMode] = useState<Mode>('none');
@@ -126,6 +180,7 @@ export default function PromoEditorApp({ token, productId, parentOrigin }: Props
 
     if (!productId) {
       setLoading(false);
+      notifyHost(parentOrigin, { type: 'PROMO_EDITOR_READY', productId: null });
       return;
     }
     let cancelled = false;
@@ -141,7 +196,11 @@ export default function PromoEditorApp({ token, productId, parentOrigin }: Props
         showOnCanvas(tpl, null);
         notifyHost(parentOrigin, { type: 'PROMO_EDITOR_READY', productId: p.id });
       } catch (err) {
-        if (!cancelled) setProductError(err instanceof Error ? err.message : 'Could not load product');
+        if (!cancelled) {
+          const message = err instanceof Error ? err.message : 'Could not load product';
+          setProductError(message);
+          notifyHost(parentOrigin, { type: 'PROMO_EDITOR_ERROR', code: 'product_load_failed', productId, message });
+        }
       } finally {
         if (!cancelled) setLoading(false);
       }
@@ -256,6 +315,7 @@ export default function PromoEditorApp({ token, productId, parentOrigin }: Props
           name: v.name,
           baseType: v.baseType,
           productId: v.productId,
+          thumbnailUrl: v.thumbnailUrl,
         });
       } catch (err) {
         flash(err instanceof Error ? err.message : 'Save failed');

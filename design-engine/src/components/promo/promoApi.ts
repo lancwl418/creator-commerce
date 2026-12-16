@@ -8,15 +8,22 @@ import type {
   PromoVersionSummary,
 } from '@/lib/promo/types';
 
-/** Thin client for /api/promo/*, carrying the rep's token on every call. */
-export function createPromoApi(token: string) {
+/**
+ * Thin client for /api/promo/*, carrying the rep's token on every call.
+ *
+ * The token is read through `getToken` on each request, so the host can hand
+ * the editor a fresh token (PROMO_HOST_SET_TOKEN) without reloading it.
+ * `onUnauthorized` fires on any 401, e.g. when the token has expired.
+ */
+export function createPromoApi(getToken: () => string, onUnauthorized?: (reason: string) => void) {
   async function call<T>(path: string, init: RequestInit = {}): Promise<T> {
     const res = await fetch(path, {
       ...init,
-      headers: { Authorization: `Bearer ${token}`, ...(init.headers as Record<string, string> | undefined) },
+      headers: { Authorization: `Bearer ${getToken()}`, ...(init.headers as Record<string, string> | undefined) },
       cache: 'no-store',
     });
     const body = (await res.json().catch(() => ({}))) as { error?: string };
+    if (res.status === 401) onUnauthorized?.(body.error || 'unauthorized');
     if (!res.ok) throw new Error(body.error || `Request failed (${res.status})`);
     return body as T;
   }
