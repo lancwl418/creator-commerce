@@ -26,10 +26,22 @@ HS256 JWT，密钥 = `PROMO_EMBED_SECRET`（至少 16 位，两边一致）。
 
 版本按 `org + sub` 隔离：每个 sales 只能看到、改、删自己的版本。
 
-## 发给宿主的消息（仅当带了 parent_origin）
+## 和宿主的消息（仅当带了 parent_origin）
 
-- `PROMO_EDITOR_READY` `{ productId }`
-- `PROMO_EDITOR_VERSION_SAVED` `{ id, name, baseType, productId }`
+`parent_origin` 配了 `PROMO_FRAME_ANCESTORS` 时必须在其中，否则不发事件。
+
+发给宿主：
+
+- `PROMO_EDITOR_READY` `{ productId }`（没传产品时为 `null`）
+- `PROMO_EDITOR_VERSION_SAVED` `{ versionId, name, baseType, productId, thumbnailUrl }`
+- `PROMO_EDITOR_AUTH_EXPIRED` `{ reason }`
+- `PROMO_EDITOR_ERROR` `{ code, productId, message }`
+
+宿主发进来（只接受 `parent_origin`）：
+
+- `PROMO_HOST_SET_TOKEN` `{ token }`：换新 token，必须同一个 sales
+
+Java 系统的对接步骤和签名示例见 [promo-java-integration.md](./promo-java-integration.md)。
 
 ## 接口（都要 `Authorization: Bearer <token>`）
 

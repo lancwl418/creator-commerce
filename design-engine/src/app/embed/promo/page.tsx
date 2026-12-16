@@ -16,6 +16,19 @@ interface PageProps {
   searchParams: Promise<{ token?: string; product_id?: string; parent_origin?: string }>;
 }
 
+/**
+ * The origin we post events to. Must look like an origin, and when
+ * PROMO_FRAME_ANCESTORS is set it must be one of those sites, so events
+ * (version ids, names) only ever go to a host we allow to embed us.
+ */
+function allowedParentOrigin(value: string | undefined): string | null {
+  const origin = value?.trim().replace(/\/+$/, '') ?? '';
+  if (!/^https?:\/\/[^/\s]+$/.test(origin)) return null;
+  const allowed = process.env.PROMO_FRAME_ANCESTORS?.trim();
+  if (!allowed) return origin;
+  return allowed.split(/\s+/).includes(origin) ? origin : null;
+}
+
 export default async function PromoEmbedPage({ searchParams }: PageProps) {
   const params = await searchParams;
   const auth = verifyPromoToken(params.token);
@@ -35,7 +48,7 @@ export default async function PromoEmbedPage({ searchParams }: PageProps) {
   }
 
   const productId = params.product_id?.trim() || null;
-  const parentOrigin = /^https?:\/\/[^/\s]+$/.test(params.parent_origin ?? '') ? params.parent_origin! : null;
+  const parentOrigin = allowedParentOrigin(params.parent_origin);
 
   return <PromoEditorApp token={params.token!} productId={productId} parentOrigin={parentOrigin} />;
 }
