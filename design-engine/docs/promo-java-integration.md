@@ -67,6 +67,17 @@ String token = Jwts.builder()
 建议给前端一个接口，比如 `GET /promo/design-tool/token`，只对已登录的 sales 返回 `{ "token": "..." }`。
 token 过期时前端再调一次拿新的（见第 4 步）。
 
+## 先跑通 demo（还没做签名时）
+
+我们这边演示开关（`PROMO_DEV_TOKENS=1`）开着的时候，可以先不签 token，直接把 sales 的用户 ID 写在 URL 上：
+
+```
+https://<设计工具域名>/embed/promo?product_id=<产品 ID>&sales_id=<sales 用户 ID>&sales_name=<名字>&parent_origin=<你们页面的 origin>
+```
+
+`sales_id` 不传就用一个假的 sales（`demo-sales`）。这只用于演示：任何人改 URL 就能冒充别的 sales，
+所以正式上线时我们会关掉演示开关，到时只认签名 token（同一个 sales ID 放在 token 的 `sub` 里）。
+
 ## 3. 前端：打开 iframe
 
 ```

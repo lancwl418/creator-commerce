@@ -9,7 +9,9 @@
 /embed/promo?token=<sales token>&product_id=<产品 ID>&parent_origin=<宿主 origin>
 ```
 
-- `token`（必填）：宿主签发的 sales 身份，见下。
+- `token`（正式必填）：宿主签发的 sales 身份，见下。sales 的用户 ID 就放在 token 的 `sub` 里。
+- `sales_id` / `sales_name`（仅演示）：`PROMO_DEV_TOKENS=1` 时可以不带 token，直接在 URL 上写 sales ID 和名字；
+  两个都不写就用假的 sales `demo-sales`。演示开关关掉后这两个参数无效，必须带 token。
 - `product_id`（可选）：有则加载产品首图做底图；没有则让 sales 上传自己的产品图。
 - `parent_origin`（可选）：宿主页面的 origin（如 `https://promo.example.com`）。填了才会向宿主 postMessage。
 
