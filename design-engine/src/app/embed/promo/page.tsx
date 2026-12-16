@@ -1,5 +1,5 @@
 import PromoEditorApp from '@/components/promo/PromoEditorApp';
-import { verifyPromoToken } from '@/lib/promo/token';
+import { devTokensEnabled, signPromoToken, verifyPromoToken } from '@/lib/promo/token';
 
 /**
  * Promo design editor, opened by the promo site in an iframe:
@@ -7,13 +7,39 @@ import { verifyPromoToken } from '@/lib/promo/token';
  *   /embed/promo?token=<signed JWT>&product_id=<id>&parent_origin=<host origin>
  *
  * product_id is optional: without it the rep starts from their own image.
+ *
+ * The sales rep's id is the token's `sub`. Demo only (PROMO_DEV_TOKENS=1):
+ * the page may be opened without a token, as `?sales_id=<id>&sales_name=<name>`
+ * (or with neither, as a fake rep "demo-sales"), so the host can try the
+ * tool before it signs tokens. With the demo switch off a token is required,
+ * so no one can open a shared, unsigned account once live.
  * See design-engine/docs/promo-embed.md.
  */
 
 export const dynamic = 'force-dynamic';
 
 interface PageProps {
-  searchParams: Promise<{ token?: string; product_id?: string; parent_origin?: string }>;
+  searchParams: Promise<{
+    token?: string;
+    product_id?: string;
+    parent_origin?: string;
+    sales_id?: string;
+    sales_name?: string;
+  }>;
+}
+
+const DEMO_SALES_ID = 'demo-sales';
+
+/**
+ * Demo only: a token for the rep named in the URL, or for a fake rep.
+ * Returns null when the demo switch is off (a real token is then required).
+ */
+function demoToken(salesId: string | undefined, salesName: string | undefined): string | null {
+  if (!devTokensEnabled()) return null;
+  const id = salesId?.trim().slice(0, 64);
+  const sub = id && /^[\w.@-]+$/.test(id) ? id : DEMO_SALES_ID;
+  const name = salesName?.trim().slice(0, 64) || (sub === DEMO_SALES_ID ? 'Demo Sales' : sub);
+  return signPromoToken({ sub, name, org: 'demo' }, 8 * 60 * 60);
 }
 
 /**
@@ -31,7 +57,8 @@ function allowedParentOrigin(value: string | undefined): string | null {
 
 export default async function PromoEmbedPage({ searchParams }: PageProps) {
   const params = await searchParams;
-  const auth = verifyPromoToken(params.token);
+  const token = params.token?.trim() || demoToken(params.sales_id, params.sales_name);
+  const auth = verifyPromoToken(token);
 
   if (!auth.ok) {
     return (
@@ -50,5 +77,5 @@ export default async function PromoEmbedPage({ searchParams }: PageProps) {
   const productId = params.product_id?.trim() || null;
   const parentOrigin = allowedParentOrigin(params.parent_origin);
 
-  return <PromoEditorApp token={params.token!} productId={productId} parentOrigin={parentOrigin} />;
+  return <PromoEditorApp token={token!} productId={productId} parentOrigin={parentOrigin} />;
 }
