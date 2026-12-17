@@ -1,4 +1,5 @@
 import { r2Configured, uploadObject } from '@/lib/r2';
+import type { PromoArtwork } from './types';
 
 /**
  * Image handling for promo versions.
@@ -93,4 +94,32 @@ export async function persistDesignImages(design: unknown): Promise<unknown> {
     }
   }
   return doc;
+}
+
+/**
+ * The original artwork files on a stored design: every image layer's source,
+ * once each, bottom layer first. These are the files the rep uploaded (or the
+ * result of an in-editor edit such as background removal), not the mockup.
+ */
+export function listArtworks(design: unknown): PromoArtwork[] {
+  const doc = design as { views?: Record<string, { layers?: unknown[] }> } | null;
+  const seen = new Set<string>();
+  const out: PromoArtwork[] = [];
+  for (const view of Object.values(doc?.views ?? {})) {
+    for (const layer of view?.layers ?? []) {
+      const l = layer as { type?: unknown; name?: unknown; data?: { src?: unknown; originalWidth?: unknown; originalHeight?: unknown } };
+      if (l.type !== 'image' || typeof l.data?.src !== 'string') continue;
+      const url = unwrapProxy(l.data.src);
+      if (!url || seen.has(url)) continue;
+      seen.add(url);
+      const num = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? Math.round(v) : null);
+      out.push({
+        url,
+        name: typeof l.name === 'string' && l.name ? l.name : `artwork-${out.length + 1}`,
+        width: num(l.data.originalWidth),
+        height: num(l.data.originalHeight),
+      });
+    }
+  }
+  return out;
 }

@@ -28,6 +28,17 @@ export interface PromoVersionSummary {
   createdAt: string;
 }
 
+/** An artwork file a rep placed on the design (the original upload). */
+export interface PromoArtwork {
+  /** Stored URL of the original file (R2; a data: URL only in local demo without R2). */
+  url: string;
+  /** Layer name, usually the uploaded file name without extension. */
+  name: string;
+  /** Pixel size of the original file. */
+  width: number | null;
+  height: number | null;
+}
+
 /** Full version, returned when a rep opens one. */
 export interface PromoVersion extends PromoVersionSummary {
   /** Serialized DesignDocument. */
@@ -36,6 +47,8 @@ export interface PromoVersion extends PromoVersionSummary {
   baseImageUrl: string | null;
   baseWidth: number | null;
   baseHeight: number | null;
+  /** Original artwork files on the design, in layer order (bottom first). */
+  artworks: PromoArtwork[];
 }
 
 export interface PromoSessionInfo {

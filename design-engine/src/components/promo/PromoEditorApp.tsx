@@ -21,6 +21,7 @@ import {
   canvasSafeUrl,
   measureImage,
 } from '@/lib/promo/template';
+import { buildZip, type ZipEntry } from '@/lib/promo/zip';
 import { createPromoApi } from './promoApi';
 import PromoVersionsPanel from './PromoVersionsPanel';
 import PromoSaveDialog from './PromoSaveDialog';
@@ -44,10 +45,94 @@ interface CustomBase {
   height: number;
 }
 
+/**
+ * A product image the host passed in (`product_image_url`), used instead of
+ * looking the product up, for products that aren't in our product source.
+ * `error` is set when the URL was rejected before loading.
+ */
+export interface HostProductImage {
+  url: string | null;
+  name: string | null;
+  error: string | null;
+}
+
 interface Props {
   token: string;
   productId: string | null;
   parentOrigin: string | null;
+  hostImage?: HostProductImage | null;
+}
+
+/** Draw a host product image through our checked same-origin route. */
+function hostImageSrc(url: string): string {
+  return `/api/promo/base-image?url=${encodeURIComponent(url)}`;
+}
+
+/** Why a host image didn't load: the route's JSON error, if it gave one. */
+async function hostImageFailure(url: string): Promise<string> {
+  try {
+    const res = await fetch(hostImageSrc(url));
+    const body = (await res.json().catch(() => null)) as { error?: string } | null;
+    if (body?.error) return body.error;
+  } catch {
+    // fall through
+  }
+  return 'Product image could not be loaded';
+}
+
+const IMAGE_EXT: Record<string, string> = {
+  'image/png': 'png',
+  'image/jpeg': 'jpg',
+  'image/webp': 'webp',
+  'image/gif': 'gif',
+  'image/svg+xml': 'svg',
+};
+
+async function dataUrlBytes(dataUrl: string): Promise<Uint8Array> {
+  return new Uint8Array(await (await fetch(dataUrl)).arrayBuffer());
+}
+
+/**
+ * The original artwork files on the canvas (every image layer, once each,
+ * bottom first), fetched as bytes for the download. Sources are data: URLs
+ * (fresh uploads) or same-origin proxy URLs (opened versions).
+ */
+async function collectArtworkFiles(): Promise<{ files: ZipEntry[]; failed: number }> {
+  const design = useDesignStore.getState().design;
+  const seen = new Set<string>();
+  const used = new Set<string>();
+  const files: ZipEntry[] = [];
+  let failed = 0;
+  for (const view of Object.values(design?.views ?? {})) {
+    for (const layer of view?.layers ?? []) {
+      const src = (layer.data as { src?: unknown })?.src;
+      if (layer.type !== 'image' || typeof src !== 'string' || seen.has(src)) continue;
+      seen.add(src);
+      try {
+        const res = await fetch(src);
+        if (!res.ok) throw new Error(String(res.status));
+        const blob = await res.blob();
+        const ext = IMAGE_EXT[blob.type.split(';')[0]] ?? 'png';
+        const stem = fileSafe(layer.name || `artwork-${files.length + 1}`);
+        let name = `artwork/${stem}.${ext}`;
+        for (let n = 2; used.has(name); n++) name = `artwork/${stem}-${n}.${ext}`;
+        used.add(name);
+        files.push({ name, data: new Uint8Array(await blob.arrayBuffer()) });
+      } catch {
+        failed++;
+      }
+    }
+  }
+  return { files, failed };
+}
+
+function saveBlob(blob: Blob | string, filename: string) {
+  const href = typeof blob === 'string' ? blob : URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = href;
+  a.download = filename;
+  a.click();
+  if (typeof blob !== 'string') setTimeout(() => URL.revokeObjectURL(href), 10_000);
 }
 
 /**
@@ -101,7 +186,7 @@ function fileSafe(name: string): string {
   return name.replace(/[^\w\- .]+/g, '_').trim().slice(0, 80) || 'design';
 }
 
-export default function PromoEditorApp({ token, productId, parentOrigin }: Props) {
+export default function PromoEditorApp({ token, productId, parentOrigin, hostImage }: Props) {
   // The token can be replaced by the host mid-session, so the API reads it
   // through a ref and stays the same object (no reload of the canvas).
   const tokenRef = useRef(token);
@@ -186,8 +271,21 @@ export default function PromoEditorApp({ token, productId, parentOrigin }: Props
     let cancelled = false;
     (async () => {
       try {
-        const p = await api.product(productId);
-        const size = await measureImage(p.imageUrl);
+        let p: PromoProduct;
+        let size: { width: number; height: number };
+        if (hostImage) {
+          // Host passed its own image: no product lookup.
+          if (hostImage.error || !hostImage.url) throw new Error(hostImage.error || 'Product image URL is empty');
+          p = { id: productId, source: 'host', name: hostImage.name || `Product ${productId}`, code: null, imageUrl: hostImageSrc(hostImage.url) };
+          try {
+            size = await measureImage(p.imageUrl);
+          } catch {
+            throw new Error(await hostImageFailure(hostImage.url));
+          }
+        } else {
+          p = await api.product(productId);
+          size = await measureImage(p.imageUrl);
+        }
         if (cancelled) return;
         const tpl = buildBaseTemplate({ id: `promo-${p.source}-${p.id}`, name: p.name, imageUrl: p.imageUrl, ...size });
         setProduct(p);
@@ -208,7 +306,7 @@ export default function PromoEditorApp({ token, productId, parentOrigin }: Props
     return () => {
       cancelled = true;
     };
-  }, [api, productId, parentOrigin, showOnCanvas]);
+  }, [api, productId, parentOrigin, showOnCanvas, hostImage]);
 
   // ── Base switching ──
   const backToProduct = useCallback(() => {
@@ -316,6 +414,7 @@ export default function PromoEditorApp({ token, productId, parentOrigin }: Props
           baseType: v.baseType,
           productId: v.productId,
           thumbnailUrl: v.thumbnailUrl,
+          artworks: v.artworks ?? [],
         });
       } catch (err) {
         flash(err instanceof Error ? err.message : 'Save failed');
@@ -326,16 +425,33 @@ export default function PromoEditorApp({ token, productId, parentOrigin }: Props
     [api, mode, product, customBase, parentOrigin, flash],
   );
 
+  /**
+   * Download the mockup. With artwork on it, a .zip holding the mockup PNG
+   * plus each original artwork file (artwork/<layer name>.<ext>).
+   */
   const download = useCallback(async () => {
     const dataUrl = await captureComposite(2000, 'png');
     if (!dataUrl) {
       flash('Could not render the image for download');
       return;
     }
-    const a = document.createElement('a');
-    a.href = dataUrl;
-    a.download = `${fileSafe(current?.name || product?.name || 'design')}.png`;
-    a.click();
+    const stem = fileSafe(current?.name || product?.name || 'design');
+    setBusy('Preparing download…');
+    try {
+      const { files, failed } = await collectArtworkFiles();
+      if (files.length === 0) {
+        saveBlob(dataUrl, `${stem}.png`);
+      } else {
+        const zip = buildZip([{ name: `${stem}.png`, data: await dataUrlBytes(dataUrl) }, ...files]);
+        saveBlob(zip, `${stem}.zip`);
+      }
+      if (failed > 0) flash(`${failed} artwork file(s) could not be added to the download`);
+    } catch {
+      saveBlob(dataUrl, `${stem}.png`);
+      flash('Artwork files could not be added; downloaded the mockup only');
+    } finally {
+      setBusy(null);
+    }
   }, [current, product, flash]);
 
   // ── Canvas event plumbing (same events the POD editor uses) ──
