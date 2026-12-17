@@ -28,6 +28,7 @@ Promo 这次不一样的地方：
 |---|---|
 | `PROMO_EMBED_SECRET` | 一串随机密钥，32 位以上（我们最少要求 16 位，但 jjwt 要求 HS256 密钥至少 32 字节），同一份私下交给 Java 后端，**只放服务端** |
 | `PROMO_FRAME_ANCESTORS` | 对方页面的 origin，空格分隔，例如 `https://erp.example.com https://test-erp.example.com` |
+| `PROMO_IMAGE_HOSTS` | 对方产品图片所在的域名，空格分隔，可写 `*.example.com`。不配时任何公网 https 图片都能用（测试用），正式上线前配上 |
 | `PROMO_DEV_TOKENS` | 正式使用前**删掉**（现在是 1，演示页用） |
 
 配了 `PROMO_FRAME_ANCESTORS` 后：只有这些网站能把工具嵌进 iframe，事件也只会发给这些网站。
@@ -86,6 +87,12 @@ https://<设计工具域名>/embed/promo?token=<token>&product_id=<产品 ID>&pa
 
 - `product_id`：产品 ID，**按字符串传**。ERP 的 ID 是 19 位长整数，转成 JS 数字会丢精度。
   不传则进入"上传自己的产品图"模式。
+- `product_image_url`（可选，要和 `product_id` 一起传）：产品图片地址。传了就直接用这张图当底图，不再去查产品库，
+  适合产品不在我们 ERP 里的情况。只接受公网 https 地址（配了 `PROMO_IMAGE_HOSTS` 时只接受其中的域名），
+  PNG / JPEG / WebP / GIF，最大 15 MB。
+- `product_name`（可选）：配合 `product_image_url`，显示在工具顶部的产品名。
+- 不传 `product_image_url` 且产品库里找不到这个产品（或没有图片）时，页面显示
+  `Product <产品 ID> not found or has no image`，同时发 `PROMO_EDITOR_ERROR`。宿主收到后可以不带 `product_id` 重新打开（自由图稿模式）。
 - `parent_origin`：你们页面的 `window.location.origin`。不传就收不到下面的事件。
 - 现在产品数据从我们的 ERP 读，测试时用我们 ERP 的产品 ID。以后换产品库只改我们这边，你们传 ID 的方式不变。
 - 换产品：直接改 iframe 的 `src` 重新打开即可。
@@ -117,7 +124,7 @@ https://<设计工具域名>/embed/promo?token=<token>&product_id=<产品 ID>&pa
       case 'PROMO_EDITOR_READY':
         break; // 加载完成
       case 'PROMO_EDITOR_VERSION_SAVED':
-        // { versionId, name, baseType, productId, thumbnailUrl }
+        // { versionId, name, baseType, productId, thumbnailUrl, artworks: [{ url, name, width, height }] }
         // 保存后的流程待定。需要的话可以先把 versionId 记在你们的单据上。
         break;
       case 'PROMO_EDITOR_AUTH_EXPIRED':
@@ -139,7 +146,7 @@ https://<设计工具域名>/embed/promo?token=<token>&product_id=<产品 ID>&pa
 | type | 字段 | 什么时候 |
 |---|---|---|
 | `PROMO_EDITOR_READY` | `productId`（没传产品时为 `null`） | 产品主图加载好 / 进入上传底图模式 |
-| `PROMO_EDITOR_VERSION_SAVED` | `versionId` `name` `baseType`（`product`/`custom`）`productId` `thumbnailUrl` | sales 点保存成功 |
+| `PROMO_EDITOR_VERSION_SAVED` | `versionId` `name` `baseType`（`product`/`custom`）`productId` `thumbnailUrl` `artworks` | sales 点保存成功 |
 | `PROMO_EDITOR_AUTH_EXPIRED` | `reason` | 接口返回未授权（一般是 token 过期） |
 | `PROMO_EDITOR_ERROR` | `code` `productId` `message` | 产品加载失败 |
 
@@ -151,6 +158,17 @@ https://<设计工具域名>/embed/promo?token=<token>&product_id=<产品 ID>&pa
 
 打开时 token 本身就无效（过期、签名不对、密钥没配）时，页面直接显示错误，不会发 `READY`。
 建议前端等 `READY` 超过十几秒没来就提示重试。
+
+`thumbnailUrl` 是设计好的产品效果图；`artworks` 是画布上用到的原始设计图（sales 上传的 artwork 原文件），
+每项 `{ url, name, width, height }`，按图层从下到上，同一张图只出现一次。
+
+后端也可以按 `versionId` 取版本详情（同样带 `artworks`）：`GET /api/promo/versions/<versionId>`，
+请求头 `Authorization: Bearer <同一个 sales 的 token>`。只能取到这个 sales 自己的版本。
+
+## 下载
+
+点 Download：画布上有设计图时下载一个 zip，里面是 `<名称>.png`（效果图）和 `artwork/` 文件夹（每张原始设计图）；
+没有设计图时只下载效果图 PNG。
 
 ## 5. 待定
 

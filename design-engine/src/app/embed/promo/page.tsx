@@ -1,4 +1,5 @@
-import PromoEditorApp from '@/components/promo/PromoEditorApp';
+import PromoEditorApp, { type HostProductImage } from '@/components/promo/PromoEditorApp';
+import { checkHostImageUrl } from '@/lib/promo/hostImage';
 import { devTokensEnabled, signPromoToken, verifyPromoToken } from '@/lib/promo/token';
 
 /**
@@ -7,6 +8,9 @@ import { devTokensEnabled, signPromoToken, verifyPromoToken } from '@/lib/promo/
  *   /embed/promo?token=<signed JWT>&product_id=<id>&parent_origin=<host origin>
  *
  * product_id is optional: without it the rep starts from their own image.
+ * product_image_url (+ optional product_name): the host's own image for
+ * that product, used instead of looking the product up (products that are
+ * not in our product source). Checked server side; see lib/promo/hostImage.
  *
  * The sales rep's id is the token's `sub`. Demo only (PROMO_DEV_TOKENS=1):
  * the page may be opened without a token, as `?sales_id=<id>&sales_name=<name>`
@@ -25,6 +29,8 @@ interface PageProps {
     parent_origin?: string;
     sales_id?: string;
     sales_name?: string;
+    product_image_url?: string;
+    product_name?: string;
   }>;
 }
 
@@ -77,5 +83,17 @@ export default async function PromoEmbedPage({ searchParams }: PageProps) {
   const productId = params.product_id?.trim() || null;
   const parentOrigin = allowedParentOrigin(params.parent_origin);
 
-  return <PromoEditorApp token={token!} productId={productId} parentOrigin={parentOrigin} />;
+  let hostImage: HostProductImage | null = null;
+  if (productId && params.product_image_url?.trim()) {
+    const checked = checkHostImageUrl(params.product_image_url);
+    hostImage = {
+      url: checked.ok ? checked.url : null,
+      name: params.product_name?.trim().slice(0, 200) || null,
+      error: checked.ok ? null : checked.error,
+    };
+  }
+
+  return (
+    <PromoEditorApp token={token!} productId={productId} parentOrigin={parentOrigin} hostImage={hostImage} />
+  );
 }

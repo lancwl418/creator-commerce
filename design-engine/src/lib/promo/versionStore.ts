@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { listArtworks } from './assets';
 import type { PromoBaseType, PromoVersion, PromoVersionSummary } from './types';
 
 /**
@@ -52,7 +53,7 @@ const LIST_LIMIT = 200;
 
 /* ──────────────────────────── Memory (demo) ──────────────────────────── */
 
-interface MemoryRow extends PromoVersion {
+interface MemoryRow extends Omit<PromoVersion, 'artworks'> {
   org: string;
   salesId: string;
 }
@@ -118,7 +119,7 @@ class MemoryVersionStore implements PromoVersionStore {
   }
 }
 
-function toSummary(v: PromoVersion): PromoVersionSummary {
+function toSummary(v: Omit<PromoVersion, 'artworks'>): PromoVersionSummary {
   return {
     id: v.id,
     name: v.name,
@@ -134,7 +135,7 @@ function stripOwner(row: MemoryRow): PromoVersion {
   const rest: Partial<MemoryRow> = { ...row };
   delete rest.org;
   delete rest.salesId;
-  return rest as PromoVersion;
+  return { ...(rest as Omit<PromoVersion, 'artworks'>), artworks: listArtworks(row.design) };
 }
 
 /* ──────────────────────────── Supabase ──────────────────────────── */
@@ -170,6 +171,7 @@ function fromDb(row: DbRow): PromoVersion {
     baseImageUrl: row.base_image_url ?? null,
     baseWidth: row.base_width ?? null,
     baseHeight: row.base_height ?? null,
+    artworks: listArtworks(row.design),
   };
 }
 
